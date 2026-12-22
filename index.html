@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d2b3a">
+<title>Gem Delver</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{margin:0;background:#1d2b3a;color:#f3e9d2;font:16px system-ui,sans-serif;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1{font:700 24px Georgia,serif;margin:10px}
+canvas{width:min(100vw,520px,75vh);display:block;margin:auto}
+button{font:600 18px system-ui;background:#35506b;color:inherit;border:0;border-radius:10px;padding:12px}
+#pad{display:grid;grid-template-columns:repeat(3,72px);gap:6px;justify-content:center;margin:10px}
+</style></head><body>
+<h1>Gem Delver</h1><div id="info"></div><canvas id="c" width="440"></canvas>
+<div id="pad"><span></span><button data-d="0,-1" aria-label="Up">▲</button><span></span>
+<button data-d="-1,0" aria-label="Left">◀</button><button id="re" aria-label="Restart level">↻</button><button data-d="1,0" aria-label="Right">▶</button>
+<span></span><button data-d="0,1" aria-label="Down">▼</button></div>
+<script>
+const L=[
+["###########","#P..*...O.#","#.##.....*#","#...O..##.#","#*..#.....#","#.....*..E#","###########"],
+["###########","#P...O*O..#","#..*......#","#.O.....K.#","#.........#","######D####","#*...*...E#","###########"],
+["###########","#P..*.....#","#.#######.#","#*S      *#","#.#######.#","#..O.*.O.E#","###########"],
+["###########","#P..O.*...#","#...^..^..#","#.*.....O.#","#..^..*...#","#O....^..*#","#*..O....E#","###########"],
+["###########","#P.O*O.*K.#","#.........#","#####D#####","#*       S#","#.###.###.#","#..*O.O*.E#","###########"]];
+const c=document.getElementById('c'),x=c.getContext('2d'),S=40;
+let n=0;try{n=+localStorage.getItem('gd')%L.length||0}catch(e){}
+let g,px,py,keys,dead,fall,snakes,msg,t=0;
+function load(){g=L[n].map(r=>[...r]);keys=0;dead=false;msg='';fall=new Set;snakes=[];
+g.forEach((r,y)=>r.forEach((v,i)=>{if(v=='P'){px=i;py=y;g[y][i]=' '}if(v=='S')snakes.push({x:i,y,d:1})}));c.height=g.length*S;draw()}
+const left=()=>g.flat().filter(v=>v=='*').length;
+function die(){dead=true;msg='Crushed or caught. Tap ↻'}
+function move(dx,dy){if(dead)return;if(msg){msg='';}
+let a=px+dx,b=py+dy,v=g[b][a];
+if(v=='#')return;
+if(v=='S'||v=='^'){px=a;py=b;die();return draw()}
+if(v=='O'){if(dy||g[b][a+dx]!=' ')return;g[b][a+dx]='O';}
+if(v=='D'){if(!keys)return;keys--}
+if(v=='E'){if(left())return;n=(n+1)%L.length;try{localStorage.setItem('gd',n)}catch(e){}load();msg=n?'Level cleared!':'You beat every level!';return draw()}
+if(v=='K')keys++;
+g[b][a]=' ';px=a;py=b;draw()}
+function tick(){if(dead)return;t++;const moved=new Set,next=new Set;
+for(let y=g.length-2;y>0;y--)for(let i=1;i<10;i++){const v=g[y][i];if(v!='O'&&v!='*'||moved.has(y*11+i))continue;
+ const free=(a,b)=>g[b][a]==' '&&!(a==px&&b==py);let a=i,b=y;
+ if(free(i,y+1))b++;
+ else if(i==px&&y+1==py){if(fall.has(y*11+i))die();continue}
+ else if('O*'.includes(g[y+1][i])){for(const d of[-1,1])if(free(i+d,y)&&free(i+d,y+1)){a+=d;break}if(a==i)continue}
+ else continue;
+ g[y][i]=' ';g[b][a]=v;moved.add(b*11+a);next.add(b*11+a)}
+fall=next;
+if(t%3==0)for(const s of snakes){if(g[s.y][s.x]!='S'){s.gone=1;continue}
+ if(g[s.y][s.x+s.d]!=' ')s.d=-s.d;
+ if(g[s.y][s.x+s.d]==' '){g[s.y][s.x]=' ';s.x+=s.d;g[s.y][s.x]='S';if(s.x==px&&s.y==py)die()}}
+snakes=snakes.filter(s=>!s.gone);draw()}
+function box(col,i,y,m=0){x.fillStyle=col;x.fillRect(i*S+m,y*S+m,S-2*m,S-2*m)}
+function dot(col,i,y,r,dx=20,dy=20){x.fillStyle=col;x.beginPath();x.arc(i*S+dx,y*S+dy,r,0,7);x.fill()}
+function shape(col,i,y,p){x.fillStyle=col;x.beginPath();p.forEach((q,k)=>x[k?'lineTo':'moveTo'](i*S+q[0],y*S+q[1]));x.fill()}
+function draw(){g.forEach((r,y)=>r.forEach((v,i)=>{box('#14100d',i,y);
+ if(v=='#'){box('#6d6a75',i,y,1);box('#85828e',i,y,7)}
+ if(v=='.'){box('#8a5a32',i,y);dot('#6e4525',i,y,3,10,12);dot('#a8754a',i,y,3,28,27)}
+ if(v=='O'){dot('#9b9288',i,y,18);dot('#c3bbb0',i,y,5,14,13)}
+ if(v=='*'){shape('#3fe0c5',i,y,[[20,4],[35,17],[20,36],[5,17]]);shape('#c8fff4',i,y,[[20,4],[27,17],[13,17]])}
+ if(v=='^')shape('#d8dde3',i,y,[[2,38],[9,10],[15,38],[20,10],[27,38],[32,10],[38,38]]);
+ if(v=='K'){dot('#ffd24a',i,y,9,13);shape('#ffd24a',i,y,[[18,17],[36,17],[36,28],[31,28],[31,23],[18,23]])}
+ if(v=='D'){box('#a5672a',i,y,3);dot('#ffd24a',i,y,5)}
+ if(v=='E'){box(left()?'#4a3b30':'#4caf50',i,y,3);box('#14100d',i,y,11)}
+ if(v=='S'){dot('#8bc34a',i,y,14);dot('#d32f2f',i,y,3,14,16);dot('#d32f2f',i,y,3,26,16)}}));
+ dot(dead?'#d32f2f':'#f2b98f',px,py,11,20,23);shape('#e8762d',px,py,[[6,16],[13,4],[27,4],[34,16]]);
+ info.textContent=msg||`Level ${n+1}  |  Gems left: ${left()}  |  Keys: ${keys}`}
+let hold;const stop=()=>clearInterval(hold);
+function start(d){stop();move(...d);hold=setInterval(()=>move(...d),200)}
+document.querySelectorAll('[data-d]').forEach(b=>b.onpointerdown=()=>start(b.dataset.d.split(',').map(Number)));
+onpointerup=onpointercancel=stop;
+let s0;c.onpointerdown=e=>s0=[e.clientX,e.clientY];
+c.onpointerup=e=>{const a=e.clientX-s0[0],b=e.clientY-s0[1];if(Math.hypot(a,b)>20)move(...(Math.abs(a)>Math.abs(b)?[Math.sign(a),0]:[0,Math.sign(b)]))};
+onkeydown=e=>{const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(d)move(...d)};
+re.onclick=load;load();setInterval(tick,150);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
